@@ -1,0 +1,43 @@
+DisplayName=Menu;Programmable Block - Mining Computer SCAM
+ Behavior settings
+  Depth limit
+   Depth limit:
+   DisplayName=Depth 20m;command:global:command:set-value:depth-limit:20
+   DisplayName=Depth 25m;command:global:command:set-value:depth-limit:25
+   DisplayName=Depth 30m;command:global:command:set-value:depth-limit:30
+   DisplayName=Depth 35m;command:global:command:set-value:depth-limit:35
+   DisplayName=Depth 40m;command:global:command:set-value:depth-limit:40
+   DisplayName=Depth 45m;command:global:command:set-value:depth-limit:45
+   DisplayName=Depth 50m;command:global:command:set-value:depth-limit:50
+  Skip depth
+   Skip depth:
+   DisplayName=skip 0m;command:global:command:set-value:skip-depth:0
+   DisplayName=skip 10m;command:global:command:set-value:skip-depth:10
+   DisplayName=skip 15m;command:global:command:set-value:skip-depth:15
+   DisplayName=skip 20m;command:global:command:set-value:skip-depth:20
+   DisplayName=skip 25m;command:global:command:set-value:skip-depth:25
+   DisplayName=skip 30m;command:global:command:set-value:skip-depth:30
+   DisplayName=skip 40m;command:global:command:set-value:skip-depth:40
+  Min battery charge
+   Min. battery charge:
+   DisplayName=Min. 20%;command:global:command:set-value:battery-low-factor:0.2
+   DisplayName=Min. 25%;command:global:command:set-value:battery-low-factor:0.25
+   DisplayName=Min. 30%;command:global:command:set-value:battery-low-factor:0.3
+  Max battery charge
+   Max. battery charge:
+   DisplayName=Max. 70%;command:global:command:set-value:battery-full-factor:0.7
+   DisplayName=Max. 80%;command:global:command:set-value:battery-full-factor:0.8
+   DisplayName=Max. 90%;command:global:command:set-value:battery-full-factor:0.9
+   DisplayName=Max. 99%;command:global:command:set-value:battery-full-factor:0.99
+  Max cargo fill
+   Max. cargo fill:
+   DisplayName=Maximum 50%;command:global:command:set-value:cargo-full-factor:0.5
+   DisplayName=Maximum 60%;command:global:command:set-value:cargo-full-factor:0.6
+   DisplayName=Maximum 70%;command:global:command:set-value:cargo-full-factor:0.7
+   DisplayName=Maximum 80%;command:global:command:set-value:cargo-full-factor:0.8
+   DisplayName=Maximum 90%;command:global:command:set-value:cargo-full-factor:0.9
+   DisplayName=Maximum 99%;command:global:command:set-value:cargo-full-factor:1
+ Stop
+  DisplayName=Stop and return;command:recall
+  DisplayName=Stop and return;command:mine
+Help

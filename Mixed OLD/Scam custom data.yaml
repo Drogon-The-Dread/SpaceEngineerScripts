@@ -1,0 +1,10 @@
+command:set-role:Dispatcher
+command:add-logger:House Mining LCD 1
+command:add-panel:House Mining Data LCD
+command:add-gui-controller:House Mining Control Station
+toggle:log-message
+command:set-value:max-generations:8
+command:set-value:getAbove-altitude:5
+//command:set-value:circular-pattern-shaft-radius:7.5 // for large grav drone
+command:set-value:skip-depth:0
+command:set-value:depth-limit:50
