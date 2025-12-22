@@ -53,8 +53,13 @@ namespace IngameScript
         private bool _initialized;
         private List<IMyTerminalBlock> _welderBlocks = new List<IMyTerminalBlock>();
         private List<IMyTerminalBlock> _warningLights = new List<IMyTerminalBlock>();
+        private List<IMyPistonBase> _pistons = new List<IMyPistonBase>();
         private const string WelderGroupName = "Welder Wall Welders";
         private const string WarningLightsGroupName = "Welder Wall Warning Lights";
+        private const string PistonsGroupName = "Welder Wall Pistons";
+
+        enum SequenceState { Idle, Extending, Welding, Retracting, Done }
+        SequenceState _seqState = SequenceState.Idle;
 
         public void Save()
         {
@@ -64,6 +69,18 @@ namespace IngameScript
             // 
             // This method is optional and can be removed if not
             // needed.
+            Storage = _seqState.ToString();
+        }
+
+        void LoadState()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(Storage)) { _seqState = SequenceState.Idle; return; }
+                SequenceState s;
+                if (Enum.TryParse(Storage.Trim(), out s)) _seqState = s; else _seqState = SequenceState.Idle;
+            }
+            catch { _seqState = SequenceState.Idle; }
         }
 
         public void Main(string argument, UpdateType updateSource)
@@ -72,14 +89,80 @@ namespace IngameScript
             {
                 InitializeBlocks();
                 _initialized = true;
+                LoadState();
                 WriteLog("Initialized. Welder group: " + (GridTerminalSystem.GetBlockGroupWithName(WelderGroupName) != null ? "Found" : "Missing")
-                    + ", Lights group: " + (GridTerminalSystem.GetBlockGroupWithName(WarningLightsGroupName) != null ? "Found" : "Missing"));
+                    + ", Lights group: " + (GridTerminalSystem.GetBlockGroupWithName(WarningLightsGroupName) != null ? "Found" : "Missing")
+                    + ", Pistons group: " + (GridTerminalSystem.GetBlockGroupWithName(PistonsGroupName) != null ? "Found" : "Missing")
+                    + ", State=" + _seqState);
             }
+            // Sequence state machine
+            switch (_seqState)
+            {
+                case SequenceState.Idle:
+                    // If user ran the PB (terminal run) or passed argument "start", begin sequence
+                    if (updateSource == UpdateType.Terminal || (argument != null && argument.Equals("start", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        StartExtending();
+                    }
+                    break;
+                case SequenceState.Extending:
+                    // check if all pistons reached their max
+                    if (_pistons.Count > 0 && _pistons.All(p => p.CurrentPosition >= p.MaxLimit - 0.01))
+                    {
+                        // start welding and begin slow retract
+                        SetWeldersOn(true);
+                        SetWarningLights(true);
+                        foreach (var p in _pistons) { try { p.Velocity = -0.3f; } catch { } }
+                        _seqState = SequenceState.Retracting;
+                        Save();
+                        WriteLog("Reached extension: starting retract and welding ON");
+                    }
+                    break;
+                case SequenceState.Retracting:
+                    // check if all pistons at or below zero
+                    if (_pistons.Count == 0 || _pistons.All(p => p.CurrentPosition <= 0.01))
+                    {
+                        // stop pistons and turn welders off
+                        foreach (var p in _pistons) { try { p.Velocity = 0f; } catch { } }
+                        SetWeldersOn(false);
+                        SetWarningLights(false);
+                        _seqState = SequenceState.Done;
+                        Save();
+                        WriteLog("Retract complete: welding OFF");
+                        // stop automatic updates
+                        Runtime.UpdateFrequency = UpdateFrequency.None;
+                    }
+                    break;
+                case SequenceState.Done:
+                    // nothing to do
+                    break;
+            }
+        }
 
-            bool anyWelderOn = _welderBlocks.OfType<IMyFunctionalBlock>().Any(b => b.Enabled);
+        void StartExtending()
+        {
+            // start pistons forward at 4 m/s
+            foreach (var p in _pistons)
+            {
+                try { p.Enabled = true; p.Velocity = 4f; } catch { }
+            }
+            _seqState = SequenceState.Extending;
+            Runtime.UpdateFrequency = UpdateFrequency.Update10;
+            Save();
+            WriteLog("Started extending pistons at 4m/s");
+        }
 
-            // Set warning lights color to orange when any welder is on, otherwise turn off
-            var color = anyWelderOn ? new Color(255, 140, 0) : new Color(0, 0, 0);
+        void SetWeldersOn(bool on)
+        {
+            foreach (var b in _welderBlocks.OfType<IMyFunctionalBlock>())
+            {
+                try { b.Enabled = on; } catch { }
+            }
+        }
+
+        void SetWarningLights(bool on)
+        {
+            var color = on ? new Color(255, 140, 0) : new Color(0, 0, 0);
             foreach (var b in _warningLights)
             {
                 try
@@ -87,52 +170,28 @@ namespace IngameScript
                     var interior = b as IMyInteriorLight;
                     if (interior != null)
                     {
-                        interior.Enabled = anyWelderOn;
-                        if (anyWelderOn)
-                        {
-                            interior.Color = color;
-                            interior.Intensity = 1f;
-                        }
+                        interior.Enabled = on;
+                        if (on) { interior.Color = color; interior.Intensity = 1f; }
                         continue;
                     }
-
                     var lighting = b as IMyLightingBlock;
                     if (lighting != null)
                     {
-                        lighting.Enabled = anyWelderOn;
-                        if (anyWelderOn)
+                        lighting.Enabled = on;
+                        if (on)
                         {
-                            // Some lighting blocks expose Color via SetValue
                             try { lighting.Color = color; } catch { }
                             try { lighting.SetValue("Color", color); } catch { }
                             try { lighting.SetValueFloat("Intensity", 1f); } catch { }
                         }
                         continue;
                     }
-
-                    // Fallback: try to use generic SetValue for DLC or other types
-                    try
-                    {
-                        b.SetValue("OnOff", anyWelderOn);
-                    }
-                    catch { }
-                    try
-                    {
-                        b.SetValue("Enabled", anyWelderOn);
-                    }
-                    catch { }
-                    if (anyWelderOn)
-                    {
-                        try { b.SetValue("Color", color); } catch { }
-                    }
+                    try { b.SetValue("OnOff", on); } catch { }
+                    try { b.SetValue("Enabled", on); } catch { }
+                    if (on) { try { b.SetValue("Color", color); } catch { } }
                 }
-                catch (Exception ex)
-                {
-                    WriteLog("Error controlling light " + b.CustomName + ": " + ex.Message);
-                }
+                catch { }
             }
-
-            WriteLog("AnyWelderOn=" + anyWelderOn + ", WelderCount=" + _welderBlocks.Count + ", LightsCount=" + _warningLights.Count);
         }
 
         private void WriteLog(string message)
@@ -160,6 +219,7 @@ namespace IngameScript
         {
             _welderBlocks.Clear();
             _warningLights.Clear();
+            _pistons.Clear();
 
             var welderGroup = GridTerminalSystem.GetBlockGroupWithName(WelderGroupName);
             if (welderGroup != null)
@@ -177,6 +237,22 @@ namespace IngameScript
                     // Accept any terminal block; we'll try runtime casts when controlling
                     _warningLights.Add(b);
                     WriteLog("Found light block: " + b.CustomName + " (Type: " + b.GetType().Name + ")");
+                }
+            }
+
+            var pistonGroup = GridTerminalSystem.GetBlockGroupWithName(PistonsGroupName);
+            if (pistonGroup != null)
+            {
+                var temp = new List<IMyTerminalBlock>();
+                pistonGroup.GetBlocks(temp);
+                foreach (var b in temp)
+                {
+                    var p = b as IMyPistonBase;
+                    if (p != null)
+                    {
+                        _pistons.Add(p);
+                        WriteLog("Found piston: " + p.CustomName + " limits: " + p.MinLimit + ".." + p.MaxLimit);
+                    }
                 }
             }
         }
